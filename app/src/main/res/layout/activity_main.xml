@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/rootScroll"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:fillViewport="true" android:background="#10171D">
+  <LinearLayout android:id="@+id/contentLayout" android:orientation="vertical" android:padding="16dp"
+      android:layout_width="match_parent" android:layout_height="wrap_content">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="LEAPCAM  C10" android:textColor="#53D6C3" android:textSize="27sp"
+        android:textStyle="bold" android:letterSpacing="0.08" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="Visor de las 4 cámaras · Sin internet · H.264"
+        android:textColor="#ADBFC4" android:textSize="13sp" android:layout_marginBottom="12dp" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal">
+      <Button android:id="@+id/openFile" style="@style/LeapAction"
+          android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+          android:text="Abrir archivo" />
+      <Button android:id="@+id/openFolder" style="@style/LeapButton"
+          android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+          android:text="Elegir carpeta" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginBottom="9dp">
+      <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+          android:text="Velocidad original (FPS)" android:textSize="13sp" android:textColor="#D4E3E5" />
+      <Spinner android:id="@+id/fpsSpinner" android:layout_width="110dp" android:layout_height="wrap_content" />
+    </LinearLayout>
+    <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="Selecciona una grabación H.264 o MP4 del USB del coche."
+        android:textColor="#B9CACF" android:textSize="13sp" android:padding="8dp" />
+    <ProgressBar android:id="@+id/loading" style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent" android:layout_height="4dp"
+        android:visibility="gone" android:indeterminate="true" />
+    <FrameLayout android:id="@+id/videoPanel" android:layout_width="match_parent"
+        android:layout_height="252dp" android:background="#050A0D"
+        android:layout_marginTop="10dp" android:layout_marginBottom="8dp">
+      <com.plai.leapcam.CameraVideoView android:id="@+id/video" android:layout_width="match_parent"
+          android:layout_height="match_parent" />
+      <TextView android:id="@+id/videoHint" android:layout_width="match_parent"
+          android:layout_height="match_parent" android:gravity="center"
+          android:text="◉  Abre un vídeo para comenzar" android:textColor="#718E98" />
+      <TextView android:id="@+id/viewLabel" android:layout_width="wrap_content"
+          android:layout_height="wrap_content" android:layout_gravity="top|end"
+          android:text="4 cámaras" android:background="#B210171D" android:textColor="#FFFFFF"
+          android:padding="8dp" android:textSize="12sp" />
+      <Button android:id="@+id/fullScreenButton" style="@style/LeapAction"
+          android:layout_gravity="bottom|end" android:layout_width="wrap_content"
+          android:layout_height="wrap_content" android:layout_margin="7dp"
+          android:text="⛶ Horizontal" android:textSize="12sp" />
+      <LinearLayout android:id="@+id/fullToolbar" android:visibility="gone"
+          android:layout_gravity="top" android:orientation="horizontal"
+          android:background="#C910171D" android:padding="6dp"
+          android:gravity="center_vertical" android:layout_width="match_parent"
+          android:layout_height="wrap_content">
+        <Button android:id="@+id/fullExit" style="@style/LeapAction"
+            android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="✕ Salir" />
+        <TextView android:id="@+id/fullTitle" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="wrap_content" android:text="LeapCam C10"
+            android:singleLine="true" android:ellipsize="end" android:textColor="#E3F9F5"
+            android:textSize="14sp" android:paddingStart="10dp" />
+        <Button android:id="@+id/fullFlat" style="@style/LeapButton"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textSize="12sp" android:text="Plana: NO" />
+        <Button android:id="@+id/fullFit" style="@style/LeapButton"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textSize="12sp" android:text="Ajustar" />
+      </LinearLayout>
+      <LinearLayout android:id="@+id/fullBottom" android:visibility="gone"
+          android:layout_gravity="bottom" android:orientation="vertical"
+          android:background="#CE10171D" android:padding="5dp"
+          android:layout_width="match_parent" android:layout_height="wrap_content">
+        <SeekBar android:id="@+id/fullSeek" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:max="1000" />
+        <LinearLayout android:orientation="horizontal" android:gravity="center_vertical"
+            android:layout_width="match_parent" android:layout_height="wrap_content">
+          <TextView android:id="@+id/fullClock" android:layout_width="0dp"
+              android:layout_weight="1" android:layout_height="wrap_content"
+              android:text="00:00 / 00:00" android:textColor="#FFFFFF" android:textSize="12sp" />
+          <Button android:id="@+id/fullPlay" style="@style/LeapAction"
+              android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Ⅱ Pausa" />
+          <Button android:id="@+id/fullSpeed" style="@style/LeapButton"
+              android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="1×" />
+        </LinearLayout>
+        <LinearLayout android:orientation="horizontal" android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+          <Button android:id="@+id/fullAll" style="@style/LeapButton"
+              android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+              android:text="Todas" android:textSize="12sp" />
+          <Button android:id="@+id/fullFront" style="@style/LeapButton"
+              android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+              android:text="Delante" android:textSize="12sp" />
+          <Button android:id="@+id/fullBack" style="@style/LeapButton"
+              android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+              android:text="Detrás" android:textSize="12sp" />
+          <Button android:id="@+id/fullRight" style="@style/LeapButton"
+              android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+              android:text="Derecha" android:textSize="12sp" />
+          <Button android:id="@+id/fullLeft" style="@style/LeapButton"
+              android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+              android:text="Izquierda" android:textSize="12sp" />
+        </LinearLayout>
+      </LinearLayout>
+    </FrameLayout>
+    <LinearLayout android:orientation="vertical" android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+      <LinearLayout android:orientation="horizontal" android:layout_width="match_parent"
+          android:layout_height="wrap_content">
+        <Button android:id="@+id/allCameras" style="@style/LeapAction" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="wrap_content" android:text="Todas" />
+        <Button android:id="@+id/front" style="@style/LeapButton" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="wrap_content" android:text="Delante" />
+        <Button android:id="@+id/back" style="@style/LeapButton" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="wrap_content" android:text="Detrás" />
+      </LinearLayout>
+      <LinearLayout android:orientation="horizontal" android:layout_width="match_parent"
+          android:layout_height="wrap_content">
+        <Button android:id="@+id/right" style="@style/LeapButton" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="wrap_content" android:text="Derecha" />
+        <Button android:id="@+id/left" style="@style/LeapButton" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="wrap_content" android:text="Izquierda" />
+      </LinearLayout>
+    </LinearLayout>
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="Orden real: delante (↖) · detrás (↗) · derecha (↙) · izquierda (↘)."
+        android:textColor="#8299A3" android:textSize="11sp" android:paddingStart="5dp"
+        android:layout_marginBottom="6dp" />
+    <LinearLayout android:orientation="horizontal" android:gravity="center_vertical"
+        android:layout_width="match_parent" android:layout_height="wrap_content">
+      <Button android:id="@+id/planarButton" style="@style/LeapAction"
+          android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+          android:text="Vista plana: NO" />
+      <TextView android:layout_width="0dp" android:layout_weight="1"
+          android:layout_height="wrap_content" android:text="Corrección de ojo de pez"
+          android:textColor="#D4E3E5" android:textSize="12sp" android:paddingStart="8dp" />
+      <TextView android:id="@+id/planarValue" android:layout_width="45dp"
+          android:layout_height="wrap_content" android:text="65%"
+          android:textColor="#53D6C3" android:textSize="13sp" />
+    </LinearLayout>
+    <SeekBar android:id="@+id/planarStrength" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:max="100" android:progress="65" />
+    <LinearLayout android:orientation="horizontal" android:gravity="center_vertical"
+        android:layout_width="match_parent" android:layout_height="wrap_content">
+      <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+          android:text="Encuadre / zoom de vista plana" android:textColor="#D4E3E5" android:textSize="12sp" />
+      <TextView android:id="@+id/zoomValue" android:layout_width="56dp"
+          android:layout_height="wrap_content" android:text="120%" android:textColor="#53D6C3"
+          android:textSize="13sp" />
+    </LinearLayout>
+    <SeekBar android:id="@+id/zoomStrength" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:max="80" android:progress="20" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="La vista plana es aproximada, con recorte de los bordes. Sólo en una cámara; el MP4 original no cambia."
+        android:textColor="#8299A3" android:textSize="11sp" android:paddingStart="5dp"
+        android:layout_marginBottom="6dp" />
+    <SeekBar android:id="@+id/seek" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:max="1000" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical">
+      <TextView android:id="@+id/clock" android:layout_width="0dp" android:layout_weight="1"
+          android:layout_height="wrap_content" android:text="00:00 / 00:00"
+          android:textColor="#CEDBDD" />
+      <Button android:id="@+id/playPause" style="@style/LeapAction"
+          android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="▶ Reproducir" />
+      <Button android:id="@+id/speed" style="@style/LeapButton"
+          android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="1×" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal">
+      <Button android:id="@+id/screenshot" style="@style/LeapButton"
+          android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+          android:text="Captura JPG" />
+      <Button android:id="@+id/export" style="@style/LeapButton"
+          android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+          android:text="Guardar MP4" />
+    </LinearLayout>
+    <LinearLayout android:orientation="horizontal" android:gravity="center_vertical"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="12dp">
+      <TextView android:layout_width="0dp" android:layout_weight="1"
+          android:layout_height="wrap_content" android:text="GRABACIONES"
+          android:textColor="#53D6C3" android:textStyle="bold" android:textSize="14sp" />
+      <Button android:id="@+id/refreshFolder" style="@style/LeapButton"
+          android:layout_width="wrap_content" android:layout_height="wrap_content"
+          android:text="Actualizar lista" android:textSize="12sp" />
+    </LinearLayout>
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="La carpeta se recordará. Pulsa Actualizar lista para buscar nuevos vídeos."
+        android:textColor="#A2B4BA" android:textSize="12sp" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal">
+      <Button android:id="@+id/previousClip" style="@style/LeapButton"
+          android:layout_width="0dp" android:layout_weight="1"
+          android:layout_height="wrap_content" android:text="◀ Anterior" />
+      <Button android:id="@+id/nextClip" style="@style/LeapButton"
+          android:layout_width="0dp" android:layout_weight="1"
+          android:layout_height="wrap_content" android:text="Siguiente ▶" />
+    </LinearLayout>
+    <ListView android:id="@+id/fileList" android:layout_width="match_parent"
+        android:layout_height="180dp" android:background="@drawable/panel"
+        android:divider="#2A3840" android:dividerHeight="1dp" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="14dp" android:textSize="12sp" android:textColor="#8FA3AB"
+        android:text="Privacidad: tus vídeos se procesan únicamente en el teléfono. No se envían a servidores." />
+  </LinearLayout>
+</ScrollView>

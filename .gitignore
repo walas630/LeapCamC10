@@ -1,0 +1,38 @@
+# Android Studio / local build output
+.gradle/
+.idea/
+**/build/
+local.properties
+*.iml
+.DS_Store
+*.log
+captures/
+
+# Credentials and signing
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+*.properties.local
+
+# Personal dashcam footage, exports and compiled binaries
+*.h264
+*.264
+*.avc
+*.mp4
+*.m4v
+*.mov
+*.apk
+*.aab
+*.jpg
+*.jpeg
+*.webp
+*.heic
+*.png
+
+# Preserve app resources (launcher icons etc.)
+!app/src/main/res/**/*.png
+!app/src/main/res/**/*.webp
+!docs/**/*.png
+!docs/**/*.webp

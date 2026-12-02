@@ -1,0 +1,20 @@
+<resources>
+  <style name="Theme.LeapCam" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:fontFamily">sans</item>
+    <item name="android:windowLightStatusBar">false</item>
+    <item name="android:statusBarColor">#10171D</item>
+    <item name="android:navigationBarColor">#10171D</item>
+    <item name="android:windowBackground">#10171D</item>
+    <item name="android:colorAccent">#53D6C3</item>
+  </style>
+  <style name="LeapButton" parent="@android:style/Widget.Material.Button">
+    <item name="android:textColor">#E7F6F5</item>
+    <item name="android:textAllCaps">false</item>
+    <item name="android:backgroundTint">#263740</item>
+    <item name="android:minHeight">45dp</item>
+  </style>
+  <style name="LeapAction" parent="LeapButton">
+    <item name="android:backgroundTint">#147D77</item>
+    <item name="android:textColor">#FFFFFF</item>
+  </style>
+</resources>
