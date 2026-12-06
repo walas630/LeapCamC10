@@ -1,7 +1,11 @@
-# LeapCam C10 v0.4.0
+# LeapCam C10 v0.5.0 — prueba experimental
 
-Consulta `README.md` para las funciones y las instrucciones de Android Studio, y `CHANGELOG.md` para las mejoras respecto de v0.3.1.
+Esta versión añade **9 idiomas**, **captura JPG y grabación de pantalla REC en modo horizontal**, navegación en pantalla completa y preferencias guardadas. Se entrega como **código fuente** para Android Studio.
 
-El proyecto se ha preparado para publicar el **código fuente** en GitHub. Este ZIP no contiene APK ni grabaciones del coche. **No se ha compilado ni probado v0.4.0 en un dispositivo real**: conserva la v0.3.1 que ya funciona como respaldo.
+**No contiene APK ni archivo de firma. NO se ha compilado ni probado la nueva v0.5.0 en un móvil.** Conserva la v0.4.0 de GitHub como versión de respaldo y no la reemplaces en Releases hasta superar las pruebas del `README.md`.
 
-Si vas a publicar un APK, pruébalo antes y utiliza una compilación release firmada con tu propia clave. No publiques tu archivo de claves.
+Para instalar: descomprime el ZIP en una carpeta nueva, abre esa carpeta en Android Studio, usa JVM 21, sincroniza y compila con Run. Para compartir una actualización con los usuarios actuales, firma el `release` con el **mismo archivo .jks** utilizado para v0.4.0, nunca con una clave nueva.
+
+La opción REC solicita permiso del sistema para grabar *lo visible en la pantalla*, no un MP4 independiente de la cámara. No graba audio y se detiene al salir de vista horizontal.
+
+Consulta `README.md`, `CHANGELOG.md` y `PRIVACY.md` para detalles.

@@ -8,3 +8,11 @@
 - No se incluyen SDK de analítica ni anuncios.
 
 Estas afirmaciones describen el código fuente de la versión 0.4.0. Comprueba la procedencia e integridad de cualquier APK recibido de terceros.
+
+## Grabación de pantalla (v0.5 experimental)
+
+- El botón REC abre el permiso nativo de grabación de pantalla de Android. La autorización se solicita para cada grabación.
+- Mientras esté activo puede registrar cualquier contenido visible, incluidos controles, notificaciones del sistema y datos incrustados en el vídeo del coche. **Revisa las grabaciones antes de compartirlas públicamente.**
+- No se solicita acceso al micrófono ni se registra audio. El MP4 se guarda en la biblioteca local de vídeos del teléfono (`Movies/LeapCamC10`) y se indica con una notificación mientras dura la grabación.
+- El servicio deja de grabar cuando se sale de la vista horizontal o se abandona la aplicación; Android también permite revocar la captura.
+- No existe transmisión a servidores: la app no declara permiso INTERNET.

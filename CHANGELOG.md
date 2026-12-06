@@ -1,5 +1,14 @@
 # Historial de cambios
 
+## 0.5.0 — 2026-12-05 (experimental, sin compilar)
+
+- Selector de idioma integrado y traducciones para nueve idiomas, con preferencia guardada.
+- Botón de captura JPG y grabación de pantalla mediante autorización explícita de Android en modo horizontal.
+- Servicio de grabación MediaProjection con notificación, sin audio, exportación local a Movies/LeapCamC10 y parada al salir del visor.
+- Botones Anterior/Siguiente también en pantalla completa.
+- Guarda cámara activa, encuadre y parámetros de corrección; nombres JPG con cámara y fecha.
+- Actualiza documentación y privacidad; mantiene la exportación original MP4 de cuatro cámaras.
+
 ## 0.4.0 — 2026-12-02
 
 - Recuerda la última carpeta elegida mediante permiso persistente del selector Android.

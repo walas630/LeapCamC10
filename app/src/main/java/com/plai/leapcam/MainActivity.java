@@ -1,6 +1,13 @@
 package com.plai.leapcam;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.BroadcastReceiver;
+import android.media.projection.MediaProjectionManager;
+import android.os.Build;
+import android.content.IntentFilter;
+import android.widget.AdapterView;
+import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.util.DisplayMetrics;
@@ -54,6 +61,15 @@ public final class MainActivity extends Activity {
     private static final int OPEN_CLIP = 110;
     private static final int OPEN_FOLDER = 111;
     private static final int SAVE_MOVIE = 112;
+    private static final int SCREEN_CAPTURE_PERMISSION = 113;
+    private static final String PREF_LANGUAGE = "language";
+    private static final String PREF_QUADRANT = "last_quadrant";
+    private static final String PREF_FLAT = "last_flat";
+    private static final String PREF_CORRECTION = "correction";
+    private static final String PREF_ZOOM = "zoom";
+    private static final String PREF_FILL = "fill";
+    private static final String[] LANGUAGE_TAGS =
+            {"system", "es", "en", "ca", "fr", "de", "it", "ro", "pt", "zh-CN"};
     private static final String PREFS = "leapcam_settings";
     private static final String PREF_FOLDER_URI = "last_folder_uri";
 
@@ -70,6 +86,27 @@ public final class MainActivity extends Activity {
     private LinearLayout contentLayout;
     private View fullToolbar, fullBottom;
     private Button fullScreenButton, fullExit, fullFlat, fullFit, fullPlay, fullSpeed;
+    private Button fullShot, fullRecord, fullPrev, fullNext;
+    private Spinner languageSpinner;
+    private boolean askingForRecording = false;
+    private boolean resumeAfterScreenConsent = false;
+    private final BroadcastReceiver recordingEvents = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (!ScreenRecorderService.ACTION_STATE.equals(intent.getAction())) return;
+            askingForRecording = false;
+            refreshRecordControls();
+            String error = intent.getStringExtra(ScreenRecorderService.EXTRA_ERROR);
+            if (error != null) toast(getString(R.string.recording_error, error));
+            else if (intent.getBooleanExtra(ScreenRecorderService.EXTRA_RECORDING, false)) {
+                toast(getString(R.string.recording_started));
+                // Avoid recording the menu itself in the first few seconds.
+                main.removeCallbacks(hideFullHud);
+                setFullscreenHud(false);
+            } else if (intent.getBooleanExtra(ScreenRecorderService.EXTRA_SAVED, false)) {
+                toast(getString(R.string.recording_saved));
+            }
+        }
+    };
     private TextView fullTitle, fullClock, zoomValue;
     private SeekBar zoomStrength, fullSeek;
     private boolean fullScreen = false;
@@ -111,7 +148,7 @@ public final class MainActivity extends Activity {
                     String time=formatTime(position) + " / " + formatTime(duration);
                     clock.setText(time);
                     fullClock.setText(time);
-                    String label=player.isPlaying() ? "Ⅱ Pausa" : "▶ Reproducir";
+                    String label=player.isPlaying() ? getString(R.string.pause) : getString(R.string.play);
                     playPause.setText(label);
                     fullPlay.setText(label);
                 } catch (IllegalStateException ignored) { }
@@ -124,6 +161,18 @@ public final class MainActivity extends Activity {
         final Uri uri; final String name; final long modified;
         Clip(Uri uri, String name, long modified) {
             this.uri = uri; this.name = name; this.modified = modified;
+        }
+    }
+
+    @Override protected void attachBaseContext(Context base) {
+        String language = base.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(PREF_LANGUAGE, "system");
+        if ("system".equals(language)) {
+            super.attachBaseContext(base);
+        } else {
+            Configuration configuration = new Configuration(base.getResources().getConfiguration());
+            configuration.setLocale(Locale.forLanguageTag(language));
+            super.attachBaseContext(base.createConfigurationContext(configuration));
         }
     }
 
@@ -141,6 +190,11 @@ public final class MainActivity extends Activity {
         fullFit = findViewById(R.id.fullFit);
         fullPlay = findViewById(R.id.fullPlay);
         fullSpeed = findViewById(R.id.fullSpeed);
+        fullShot = findViewById(R.id.fullShot);
+        fullRecord = findViewById(R.id.fullRecord);
+        fullPrev = findViewById(R.id.fullPrev);
+        fullNext = findViewById(R.id.fullNext);
+        languageSpinner = findViewById(R.id.languageSpinner);
         fullTitle = findViewById(R.id.fullTitle);
         fullClock = findViewById(R.id.fullClock);
         fullSeek = findViewById(R.id.fullSeek);
@@ -167,6 +221,18 @@ public final class MainActivity extends Activity {
         planarButton = findViewById(R.id.planarButton);
         planarStrength = findViewById(R.id.planarStrength);
         planarValue = findViewById(R.id.planarValue);
+        SharedPreferences prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        quadrant = prefs.getInt(PREF_QUADRANT, -1);
+        if (quadrant < -1 || quadrant > 3) quadrant = -1;
+        planarEnabled = prefs.getBoolean(PREF_FLAT, false);
+        correctionPercent = Math.min(100, Math.max(0, prefs.getInt(PREF_CORRECTION, 65)));
+        zoomPercent = Math.min(180, Math.max(100, prefs.getInt(PREF_ZOOM, 120)));
+        fillFrame = prefs.getBoolean(PREF_FILL, false);
+        initializeLanguagePicker();
+        IntentFilter recordingFilter = new IntentFilter(ScreenRecorderService.ACTION_STATE);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(recordingEvents, recordingFilter, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(recordingEvents, recordingFilter);
+        refreshRecordControls();
         setBusy(false);
 
         ArrayAdapter<String> fpsAdapter = new ArrayAdapter<>(this,
@@ -182,7 +248,7 @@ public final class MainActivity extends Activity {
         previousClip.setOnClickListener(v -> moveClip(-1));
         nextClip.setOnClickListener(v -> moveClip(1));
         refreshFolder.setOnClickListener(v -> {
-            if (selectedFolder == null) toast("Selecciona primero una carpeta");
+            if (selectedFolder == null) toast(getString(R.string.no_folder));
             else if (!working) listFolder(selectedFolder);
         });
 
@@ -206,8 +272,9 @@ public final class MainActivity extends Activity {
         playPause.setOnClickListener(v -> togglePlayback());
         speedButton.setOnClickListener(v -> cycleSpeed());
         planarButton.setOnClickListener(v -> {
-            if (quadrant < 0) { toast("Selecciona antes una cámara"); return; }
+            if (quadrant < 0) { toast(getString(R.string.choose_camera_first)); return; }
             planarEnabled = !planarEnabled;
+            savePresentationPrefs();
             updateCameraPresentation();
         });
         planarStrength.setMax(100);
@@ -217,6 +284,7 @@ public final class MainActivity extends Activity {
         zoomStrength.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar,int value,boolean fromUser) {
                 zoomPercent=100+value;
+                if (fromUser) savePresentationPrefs();
                 updateCameraPresentation();
             }
             @Override public void onStartTrackingTouch(SeekBar bar) { }
@@ -225,6 +293,7 @@ public final class MainActivity extends Activity {
         planarStrength.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
                 correctionPercent = value;
+                if (fromUser) savePresentationPrefs();
                 updateCameraPresentation();
             }
             @Override public void onStartTrackingTouch(SeekBar bar) { }
@@ -238,19 +307,25 @@ public final class MainActivity extends Activity {
         fullScreenButton.setOnClickListener(v -> enterFullScreen());
         fullExit.setOnClickListener(v -> exitFullScreen());
         fullFlat.setOnClickListener(v -> {
-            if (quadrant < 0) { toast("Selecciona una cámara individual"); return; }
+            if (quadrant < 0) { toast(getString(R.string.choose_one_camera)); return; }
             planarEnabled=!planarEnabled;
+            savePresentationPrefs();
             updateCameraPresentation();
             showFullscreenHud();
         });
         fullFit.setOnClickListener(v -> {
             fillFrame=!fillFrame;
-            fullFit.setText(fillFrame ? "Rellenar" : "Ajustar");
+            fullFit.setText(fillFrame ? R.string.fill : R.string.fit);
+            savePresentationPrefs();
             video.setFillFrame(fullScreen && fillFrame);
             showFullscreenHud();
         });
         fullPlay.setOnClickListener(v -> {togglePlayback(); showFullscreenHud();});
         fullSpeed.setOnClickListener(v -> {cycleSpeed(); showFullscreenHud();});
+        fullShot.setOnClickListener(v -> { saveScreenshot(); showFullscreenHud(); });
+        fullRecord.setOnClickListener(v -> toggleScreenRecording());
+        fullPrev.setOnClickListener(v -> { moveClip(-1); showFullscreenHud(); });
+        fullNext.setOnClickListener(v -> { moveClip(1); showFullscreenHud(); });
         findViewById(R.id.fullAll).setOnClickListener(v -> {selectView(-1); showFullscreenHud();});
         findViewById(R.id.fullFront).setOnClickListener(v -> {selectView(0); showFullscreenHud();});
         findViewById(R.id.fullBack).setOnClickListener(v -> {selectView(1); showFullscreenHud();});
@@ -269,6 +344,7 @@ public final class MainActivity extends Activity {
             }
         });
         updateCameraPresentation();
+        fullFit.setText(fillFrame ? R.string.fill : R.string.fit);
         videoPanel.post(() -> {
             ViewGroup.LayoutParams lp = videoPanel.getLayoutParams();
             int height = Math.round(videoPanel.getWidth() * 0.75f);
@@ -280,6 +356,28 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == SCREEN_CAPTURE_PERMISSION) {
+            if (resultCode != RESULT_OK || data == null) {
+                restorePlaybackAfterConsent();
+                askingForRecording = false;
+                refreshRecordControls();
+                toast(getString(R.string.record_cancelled));
+                return;
+            }
+            restorePlaybackAfterConsent();
+            Intent service = new Intent(this, ScreenRecorderService.class);
+            service.setAction(ScreenRecorderService.ACTION_START);
+            service.putExtra(ScreenRecorderService.EXTRA_RESULT_CODE, resultCode);
+            service.putExtra(ScreenRecorderService.EXTRA_PERMISSION_DATA, data);
+            try {
+                startForegroundService(service);
+            } catch (Exception e) {
+                askingForRecording = false;
+                refreshRecordControls();
+                toast(getString(R.string.recording_error, e.getMessage()));
+            }
+            return;
+        }
         if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
         if (requestCode == OPEN_CLIP) {
@@ -332,7 +430,7 @@ public final class MainActivity extends Activity {
                 listFolder(uri);
             } else {
                 forgetFolder();
-                setStatus("El permiso de la carpeta caducó. Selecciónala de nuevo.");
+                setStatus(getString(R.string.folder_expired));
             }
         } catch (Exception e) {
             forgetFolder();
@@ -360,12 +458,12 @@ public final class MainActivity extends Activity {
         }
         int target = selectedClipIndex + direction;
         if (target >= 0 && target < clips.size()) openClipAt(target);
-        else toast("No hay más grabaciones en esa dirección");
+        else toast(getString(R.string.no_more_clips));
     }
 
     private void listFolder(Uri tree) {
         setBusy(true);
-        setStatus("Buscando grabaciones en la carpeta...");
+        setStatus(getString(R.string.scanning));
         jobs.submit(() -> {
             List<Clip> found = new ArrayList<>();
             try {
@@ -381,8 +479,8 @@ public final class MainActivity extends Activity {
                     selectedClipIndex = -1;
                     for (Clip clip : found) fileAdapter.add(clip.name);
                     fileAdapter.notifyDataSetChanged();
-                    setStatus(found.isEmpty() ? "No encontré archivos H.264/MP4 en la carpeta elegida."
-                            : found.size() + " grabaciones (más recientes primero). Toca una para reproducir.");
+                    setStatus(found.isEmpty() ? getString(R.string.no_clips)
+                            : getString(R.string.clips_found, found.size()));
                     setBusy(false);
                 });
             } catch (Exception e) {
@@ -390,7 +488,7 @@ public final class MainActivity extends Activity {
                     forgetFolder();
                     clips.clear(); fileAdapter.clear();
                     setBusy(false);
-                    setStatus("No se pudo acceder a la carpeta. Selecciónala otra vez.");
+                    setStatus(getString(R.string.folder_inaccessible));
                 });
             }
         });
@@ -429,7 +527,7 @@ public final class MainActivity extends Activity {
 
     private void importClip(Uri uri, String name) {
         if (!isSupported(name)) {
-            toast("Selecciona un .h264, .264, .avc o .mp4"); return;
+            toast(getString(R.string.invalid_format)); return;
         }
         final int fps = new int[] {25, 20, 30, 15}[fpsSpinner.getSelectedItemPosition()];
         currentFps = fps;
@@ -437,10 +535,10 @@ public final class MainActivity extends Activity {
         releasePlayer();
         playableFile = null;
         setBusy(true);
-        setStatus("Leyendo: " + name);
+        setStatus(getString(R.string.reading, name));
         jobs.submit(() -> {
             File folder = new File(getCacheDir(), "leapcam-work");
-            if (!folder.exists() && !folder.mkdirs()) { fail("No se puede crear la carpeta temporal"); return; }
+            if (!folder.exists() && !folder.mkdirs()) { fail(getString(R.string.temp_dir_fail)); return; }
             File raw = new File(folder, "original-video.bin");
             File mp4 = new File(folder, "video-reproducible.mp4");
             try {
@@ -448,16 +546,16 @@ public final class MainActivity extends Activity {
                 raw.delete(); mp4.delete();
                 try (InputStream input = getContentResolver().openInputStream(uri);
                      OutputStream out = new FileOutputStream(raw)) {
-                    if (input == null) throw new Exception("No hay acceso al archivo del USB");
+                    if (input == null) throw new Exception(getString(R.string.usb_access_fail));
                     byte[] buffer = new byte[128 * 1024];
                     int read;
                     while ((read = input.read(buffer)) != -1) out.write(buffer, 0, read);
                 }
                 boolean isRaw = name.toLowerCase(Locale.ROOT).matches(".*\\.(h264|264|avc)$");
                 if (isRaw) {
-                    runOnUiThread(() -> setStatus("Convirtiendo H.264 a MP4 sin recomprimir (" + fps + " FPS)..."));
+                    runOnUiThread(() -> setStatus(getString(R.string.converting_raw, fps)));
                     H264ToMp4.convert(raw, mp4, fps, percent -> {
-                        if (percent % 10 == 0) runOnUiThread(() -> setStatus("Preparando vídeo: " + percent + "%"));
+                        if (percent % 10 == 0) runOnUiThread(() -> setStatus(getString(R.string.preparing_progress, percent)));
                     });
                     raw.delete();
                 } else {
@@ -469,12 +567,12 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     playableFile = mp4;
                     setBusy(false);
-                    setStatus("Preparado: " + name + " · " + fps + " FPS");
+                    setStatus(getString(R.string.ready, name, fps));
                     playFile(mp4);
                 });
             } catch (Exception e) {
                 mp4.delete(); raw.delete();
-                fail("No se pudo preparar el vídeo: " + e.getMessage());
+                fail(getString(R.string.video_prepare_fail, e.getMessage()));
             }
         });
     }
@@ -497,16 +595,16 @@ public final class MainActivity extends Activity {
             player.setOnPreparedListener(p -> {
                 p.start();
                 currentSpeed = 1f; speedButton.setText("1×"); fullSpeed.setText("1×");
-                setStatus("Reproduciendo: " + displayName);
+                setStatus(getString(R.string.playing, displayName));
                 updateCameraPresentation();
             });
-            player.setOnCompletionListener(p -> playPause.setText("▶ Reproducir"));
+            player.setOnCompletionListener(p -> playPause.setText(R.string.play));
             player.setOnErrorListener((p, what, extra) -> {
-                setStatus("No se puede decodificar este archivo (error " + what + "/" + extra + ").");
+                setStatus(getString(R.string.decode_fail, what, extra));
                 return true;
             });
             player.prepareAsync();
-        } catch (Exception e) { fail("Error al abrir el vídeo: " + e.getMessage()); }
+        } catch (Exception e) { fail(getString(R.string.open_fail, e.getMessage())); }
     }
 
     private void releasePlayer() {
@@ -516,8 +614,8 @@ public final class MainActivity extends Activity {
         }
         seek.setProgress(0);
         clock.setText("00:00 / 00:00");
-        playPause.setText("▶ Reproducir");
-        fullPlay.setText("▶ Reproducir");
+        playPause.setText(R.string.play);
+        fullPlay.setText(R.string.play);
     }
 
     private void togglePlayback() {
@@ -538,44 +636,149 @@ public final class MainActivity extends Activity {
             if (!wasPlaying) player.pause();
             speedButton.setText(currentSpeed + "×");
             fullSpeed.setText(currentSpeed + "×");
-        } catch (Exception e) { toast("No se puede ajustar la velocidad en este móvil"); }
+        } catch (Exception e) { toast(getString(R.string.speed_unsupported)); }
     }
 
     private void selectView(int n) {
         quadrant = n;
+        savePresentationPrefs();
         updateCameraPresentation();
     }
 
     private void updateCameraPresentation() {
         // Orden confirmado con las grabaciones reales: 0 delante, 1 detrás,
         // 2 derecha, 3 izquierda (cuadrantes TL, TR, BL, BR).
-        String[] names = {"Delantera · sup. izq.", "Trasera · sup. der.",
-                "Derecha · inf. izq.", "Izquierda · inf. der."};
+        String[] names = {getString(R.string.front_location), getString(R.string.back_location),
+                getString(R.string.right_location), getString(R.string.left_location)};
+        String[] simple = {getString(R.string.front), getString(R.string.back),
+                getString(R.string.right), getString(R.string.left)};
         boolean single = quadrant >= 0;
         planarButton.setEnabled(single);
         planarStrength.setEnabled(single && planarEnabled);
         zoomStrength.setEnabled(single && planarEnabled);
-        planarButton.setText(planarEnabled && single ? "Vista plana: SÍ" : "Vista plana: NO");
+        planarButton.setText(planarEnabled && single ? R.string.planar_on : R.string.planar_off);
         planarValue.setText(correctionPercent + "%");
         zoomValue.setText(zoomPercent + "%");
         fullFlat.setEnabled(single);
-        fullFlat.setText(planarEnabled && single ? "Plana: SÍ" : "Plana: NO");
-        fullTitle.setText(single ? names[quadrant].split(" · ")[0] : "4 cámaras");
-        viewLabel.setText(single ? names[quadrant] +
-                (planarEnabled ? " · plana aprox." : " · ojo de pez") : "4 cámaras");
+        fullFlat.setText(planarEnabled && single ? R.string.flat_short_on : R.string.flat_short_off);
+        fullTitle.setText(single ? simple[quadrant] : getString(R.string.four_cameras));
+        viewLabel.setText(single ? names[quadrant] + " · " +
+                (planarEnabled ? getString(R.string.flat_approx) : getString(R.string.fisheye))
+                : getString(R.string.four_cameras));
         video.setPresentation(quadrant, single && planarEnabled,
                 correctionPercent / 100f, zoomPercent / 100f);
     }
 
+    private void savePresentationPrefs() {
+        getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putInt(PREF_QUADRANT, quadrant)
+                .putBoolean(PREF_FLAT, planarEnabled)
+                .putInt(PREF_CORRECTION, correctionPercent)
+                .putInt(PREF_ZOOM, zoomPercent)
+                .putBoolean(PREF_FILL, fillFrame)
+                .apply();
+    }
+
+    private void initializeLanguagePicker() {
+        String[] names = {getString(R.string.system_language), "Español", "English",
+                "Català", "Français", "Deutsch", "Italiano", "Română", "Português", "简体中文"};
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_dropdown_item, names);
+        languageSpinner.setAdapter(adapter);
+        String current = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(PREF_LANGUAGE, "system");
+        for (int i=0; i<LANGUAGE_TAGS.length; i++) {
+            if (LANGUAGE_TAGS[i].equals(current)) {
+                languageSpinner.setSelection(i);
+                break;
+            }
+        }
+        languageSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                String target = LANGUAGE_TAGS[position];
+                String current = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                        .getString(PREF_LANGUAGE, "system");
+                if (!target.equals(current)) {
+                    if (ScreenRecorderService.isRecording()) requestStopRecording();
+                    getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                            .putString(PREF_LANGUAGE, target).apply();
+                    recreate();
+                }
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) { }
+        });
+    }
+
+    private void refreshRecordControls() {
+        if (fullRecord == null) return;
+        boolean recording = ScreenRecorderService.isRecording();
+        fullRecord.setText(recording ? R.string.stop_button : R.string.record_button);
+        fullRecord.setEnabled(recording || (!working && !askingForRecording && player != null));
+        if (fullPrev != null) fullPrev.setEnabled(!recording);
+        if (fullNext != null) fullNext.setEnabled(!recording);
+    }
+
+    private void toggleScreenRecording() {
+        if (ScreenRecorderService.isRecording()) {
+            requestStopRecording();
+            return;
+        }
+        if (!fullScreen || player == null) {
+            toast(getString(R.string.open_first));
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.recording_permission_title)
+                .setMessage(R.string.recording_permission_body)
+                .setNegativeButton(R.string.cancel_button, (dialog, which) -> { })
+                .setPositiveButton(R.string.continue_button, (dialog, which) -> {
+                    try {
+                        askingForRecording = true;
+                        try { resumeAfterScreenConsent = player != null && player.isPlaying(); }
+                        catch (IllegalStateException ignored) { resumeAfterScreenConsent = false; }
+                        refreshRecordControls();
+                        MediaProjectionManager manager = (MediaProjectionManager)
+                                getSystemService(Context.MEDIA_PROJECTION_SERVICE);
+                        startActivityForResult(manager.createScreenCaptureIntent(), SCREEN_CAPTURE_PERMISSION);
+                    } catch (Exception e) {
+                        askingForRecording = false;
+                        refreshRecordControls();
+                        toast(getString(R.string.recording_error, e.getMessage()));
+                    }
+                })
+                .show();
+    }
+
+    private void restorePlaybackAfterConsent() {
+        if (resumeAfterScreenConsent) {
+            resumeAfterScreenConsent = false;
+            main.postDelayed(() -> {
+                if (player != null && fullScreen) {
+                    try { player.start(); } catch (IllegalStateException ignored) { }
+                }
+            }, 350L);
+        }
+    }
+
+    private void requestStopRecording() {
+        if (!ScreenRecorderService.isRecording()) return;
+        Intent stop = new Intent(this, ScreenRecorderService.class);
+        stop.setAction(ScreenRecorderService.ACTION_STOP);
+        startService(stop);
+    }
+
     private void saveScreenshot() {
-        if (player == null) { toast("Primero reproduce una grabación"); return; }
+        if (player == null) { toast(getString(R.string.play_first)); return; }
         video.requestScreenshot(this::storeScreenshot);
     }
 
     private void storeScreenshot(Bitmap bmp) {
-        if (bmp == null) { toast("No se pudo capturar la imagen"); return; }
-        String filename = "LeapCam_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT)
-                .format(new Date()) + ".jpg";
+        if (bmp == null) { toast(getString(R.string.capture_failed)); return; }
+        String[] cameraCodes = {"Front", "Rear", "Right", "Left"};
+        String camera = quadrant < 0 ? "All" : cameraCodes[quadrant];
+        String filename = "LeapCam_C10_" + camera + "_" +
+                new SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.ROOT)
+                        .format(new Date()) + ".jpg";
         Uri result = null;
         try {
             ContentValues values = new ContentValues();
@@ -585,23 +788,23 @@ public final class MainActivity extends Activity {
                     Environment.DIRECTORY_PICTURES + "/LeapCamC10");
             values.put(MediaStore.Images.Media.IS_PENDING, 1);
             result = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
-            if (result == null) throw new Exception("No fue posible crear la imagen");
+            if (result == null) throw new Exception(getString(R.string.create_capture_failed));
             try (OutputStream out = getContentResolver().openOutputStream(result)) {
                 if (out == null || !bmp.compress(Bitmap.CompressFormat.JPEG, 95, out))
-                    throw new Exception("Falló el guardado de JPEG");
+                    throw new Exception(getString(R.string.jpg_failed));
             }
             values.clear(); values.put(MediaStore.Images.Media.IS_PENDING, 0);
             getContentResolver().update(result, values, null, null);
-            toast("Captura guardada con la vista actual en Fotos/LeapCamC10");
+            toast(getString(R.string.capture_saved));
         } catch (Exception e) {
             if (result != null) getContentResolver().delete(result, null, null);
-            toast("Error guardando captura: " + e.getMessage());
+            toast(getString(R.string.capture_save_error, e.getMessage()));
         } finally { bmp.recycle(); }
     }
 
     private void requestExport() {
         if (playableFile == null || !playableFile.exists()) {
-            toast("Primero selecciona una grabación"); return;
+            toast(getString(R.string.select_clip)); return;
         }
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.setType("video/mp4");
@@ -615,18 +818,18 @@ public final class MainActivity extends Activity {
         if (playableFile == null || !playableFile.exists()) return;
         File source = playableFile;
         setBusy(true);
-        setStatus("Guardando MP4 en la ubicación elegida...");
+        setStatus(getString(R.string.exporting));
         jobs.submit(() -> {
             try (InputStream in = new FileInputStream(source);
                  OutputStream out = getContentResolver().openOutputStream(target, "w")) {
-                if (out == null) throw new Exception("No se puede escribir en destino");
+                if (out == null) throw new Exception(getString(R.string.output_write_error));
                 byte[] buffer = new byte[131072]; int n;
                 while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
                 runOnUiThread(() -> {
-                    setBusy(false); setStatus("MP4 exportado correctamente");
-                    toast("Vídeo MP4 guardado");
+                    setBusy(false); setStatus(getString(R.string.exported));
+                    toast(getString(R.string.mp4_saved));
                 });
-            } catch (Exception e) { fail("No se pudo guardar MP4: " + e.getMessage()); }
+            } catch (Exception e) { fail(getString(R.string.export_error, e.getMessage())); }
         });
     }
 
@@ -640,6 +843,7 @@ public final class MainActivity extends Activity {
         if (previousClip != null) previousClip.setEnabled(!yes);
         if (nextClip != null) nextClip.setEnabled(!yes);
         if (refreshFolder != null) refreshFolder.setEnabled(!yes);
+        refreshRecordControls();
     }
     private void setStatus(String message) { status.setText(message); }
     private void fail(String message) {
@@ -679,7 +883,7 @@ public final class MainActivity extends Activity {
 
     private void enterFullScreen() {
         if (fullScreen) return;
-        if (player==null) { toast("Primero abre una grabación"); return; }
+        if (player==null) { toast(getString(R.string.open_first)); return; }
         fullScreen=true;
         savedPanelParams=new LinearLayout.LayoutParams(
                 (LinearLayout.LayoutParams)videoPanel.getLayoutParams());
@@ -699,6 +903,7 @@ public final class MainActivity extends Activity {
         video.setFillFrame(fillFrame);
         showFullscreenHud();
         setFullscreenUi(true);
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         videoPanel.post(this::resizeFullScreenPanel);
     }
@@ -716,6 +921,7 @@ public final class MainActivity extends Activity {
 
     private void exitFullScreen() {
         if (!fullScreen) return;
+        requestStopRecording();
         fullScreen=false;
         main.removeCallbacks(hideFullHud);
         setFullscreenHud(false);
@@ -729,6 +935,7 @@ public final class MainActivity extends Activity {
         fullScreenButton.setVisibility(View.VISIBLE);
         rootScroll.setVerticalScrollBarEnabled(true);
         setFullscreenUi(false);
+        getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         videoPanel.post(this::resizePortraitPanel);
     }
@@ -780,6 +987,7 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (video != null) video.onResume();
+        refreshRecordControls();
     }
     @Override protected void onPause() {
         if (player != null) {
@@ -789,7 +997,13 @@ public final class MainActivity extends Activity {
         if (video != null) video.onPause();
         super.onPause();
     }
+    @Override protected void onStop() {
+        // Stop recording when the user leaves LeapCam: never keep capturing other apps.
+        if (ScreenRecorderService.isRecording() && !isChangingConfigurations()) requestStopRecording();
+        super.onStop();
+    }
     @Override protected void onDestroy() {
+        try { unregisterReceiver(recordingEvents); } catch (Exception ignored) { }
         main.removeCallbacks(tick);
         main.removeCallbacks(hideFullHud);
         jobs.shutdownNow();
